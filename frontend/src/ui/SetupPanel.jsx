@@ -149,7 +149,7 @@ function SetupPanel({ store, byId, cfg, setCfg, onStart, busy, error }) {
       )}
 
       {error && <div className="note warn">{error}</div>}
-      <button className="btn primary big" disabled={busy} onClick={onStart}>{busy ? '… بيحسب' : <>ابدأ الرحلة <ShoppingCart size={19} aria-hidden="true" /></>}</button>
+      <button className="btn primary big" disabled={busy} onClick={onStart}>{busy ? '… بيحسب' : <>جهّز السلة <ShoppingCart size={19} aria-hidden="true" /></>}</button>
     </div>
   );
 }

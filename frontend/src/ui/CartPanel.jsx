@@ -24,12 +24,16 @@ export default function CartPanel({ plan, hud, byId, store }) {
       {!b.feasible && <div className="note warn"><CircleAlert size={17} aria-hidden="true" /> الحاجات اللي لازم تتشال أكتر من الميزانية — اتحط اللي ينفع بس.</div>}
 
       <section>
-        <h4><ShoppingBasket size={18} aria-hidden="true" /> اختيار السلة — Knapsack ({b.algo === 'dp' ? 'DP' : 'Greedy'})</h4>
-        <div className="statline">
-          <span>DP vs Greedy: <b>{Math.round(b.scoreSum)}</b> مقابل <b>{Math.round(b.stats.greedyScoreSum)}</b></span>
-          {b.stats.gapVsGreedyPct > 0 && <span className="good">+{b.stats.gapVsGreedyPct}% قيمة</span>}
-          <span className="dim">{b.stats.timeUs} µs</span>
-        </div>
+        <h4><ShoppingBasket size={18} aria-hidden="true" /> {b.edited ? 'السلة (معدّلة)' : `اختيار السلة — Knapsack (${b.algo === 'dp' ? 'DP' : 'Greedy'})`}</h4>
+        {b.edited ? (
+          <div className="statline"><span>السلة اتعدّلت بيدك قبل الرحلة</span></div>
+        ) : (
+          <div className="statline">
+            <span>DP vs Greedy: <b>{Math.round(b.scoreSum)}</b> مقابل <b>{Math.round(b.stats.greedyScoreSum)}</b></span>
+            {b.stats.gapVsGreedyPct > 0 && <span className="good">+{b.stats.gapVsGreedyPct}% قيمة</span>}
+            <span className="dim">{b.stats.timeUs} µs</span>
+          </div>
+        )}
       </section>
       <section>
         <h4><Route size={18} aria-hidden="true" /> ترتيب الزيارة — {ORDER_NAME[o.algo] || o.algo}</h4>

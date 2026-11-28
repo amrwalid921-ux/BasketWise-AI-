@@ -7,6 +7,7 @@ import CartPanel from './CartPanel.jsx';
 import ChallengePanel from './ChallengePanel.jsx';
 import MiniAlgoCompare from './MiniAlgoCompare.jsx';
 import BudgetAlert from './BudgetAlert.jsx';
+import BasketReview from './BasketReview.jsx';
 import { similarCheaper } from './budget.js';
 import SortOverlay from './SortOverlay.jsx';
 import ProductSearchBox, { ProdIcon } from './ProductSearchBox.jsx';
@@ -27,7 +28,7 @@ export default function GameView({ store, assets, active = true }) {
   const byId = useMemo(() => new Map(store.products.map((p) => [p.id, p])), [store]);
   const [cfg, setCfg] = useState({ ...PRESETS[0].cfg, knapsack: 'dp', tsp: 'auto', path: 'astar' });
   const [tab, setTab] = useState('setup');
-  const [hud, setHud] = useState({ phase: 'idle', budget: 0, spent: 0, remaining: 0, items: [], score: 0, steps: 0, effort: 0, expanded: 0, leg: 0, legs: 0, algo: 'astar', text: 'اضبط الإعداد من اليمين واضغط «ابدأ الرحلة».', speed: 1, paused: false });
+  const [hud, setHud] = useState({ phase: 'idle', budget: 0, spent: 0, remaining: 0, items: [], score: 0, steps: 0, effort: 0, expanded: 0, leg: 0, legs: 0, algo: 'astar', text: 'اضبط الإعداد واضغط «جهّز السلة».', speed: 1, paused: false });
   const [plan, setPlan] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -40,6 +41,9 @@ export default function GameView({ store, assets, active = true }) {
   const [summary, setSummary] = useState(null);
   const [ch, setCh] = useState(null);
   const [budgetAlert, setBudgetAlert] = useState(null);
+  const [draft, setDraft] = useState(null); // basket under review before the trip: { plan, ids }
+  const draftRef = useRef(null);
+  draftRef.current = draft;
   const chRef = useRef(null);
   chRef.current = ch;
   const planScores = useMemo(() => (plan ? new Map(plan.scores.map((s) => [s.id, s.score])) : null), [plan]);
@@ -89,6 +93,7 @@ export default function GameView({ store, assets, active = true }) {
     }
   };
   function pickAlt(a) {
+    if (draftRef.current) { setBudgetAlert(null); draftAdd(a); return; }
     const c = chRef.current; setBudgetAlert(null);
     if (!c || c.stage !== 'pick' || c.picks.includes(a.id)) return;
     const picks = [...c.picks, a.id];
@@ -106,19 +111,73 @@ export default function GameView({ store, assets, active = true }) {
   // ------------------------------------------------------------ AI mode
   const scrollToMap = () => { try { document.querySelector('.game-layout')?.scrollTo({ top: 0, behavior: 'smooth' }); window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { /* ignore */ } };
 
+  // Step 1: ask the backend for the AI basket, but do NOT start walking yet — show it for review.
   const startAI = useCallback(async () => {
-    scrollToMap();
-    setBusy(true); setError(''); setSummary(null); setCh(null);
+    setBusy(true); setError(''); setSummary(null); setCh(null); setBudgetAlert(null);
     try {
       const p = await api.plan(planRequest(cfg));
       const full = { ...p, budget: cfg.budget, mode: 'ai' };
-      setPlan(full); setTab('cart');
-      gameRef.current.setRadar(radar);
-      gameRef.current.play(full, { algo: cfg.path });
+      const ids = [...p.basket.ids];
+      setDraft({ plan: full, ids }); setTab('cart');
+      gameRef.current.reset(); setLegInfo(null);
+      syncDraftMap(ids, cfg.budget, cfg.mustHave || [], full);
+      try { document.querySelector('.sidebar')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { /* ignore */ }
     } catch (e) {
       setError(String(e.message || e));
     } finally { setBusy(false); }
-  }, [cfg, radar]);
+  }, [cfg]);
+
+  // keep the map markers (✓ on the shelves) and the HUD budget in sync with the basket being edited
+  function syncDraftMap(ids, budget, must, pl) {
+    const g = gameRef.current; if (!g) return;
+    const spent = ids.reduce((s, x) => s + byId.get(x).price, 0);
+    const sc = new Map(((pl || draftRef.current?.plan)?.scores || []).map((s) => [s.id, s.score]));
+    g.setMarks(ids, must);
+    g.hud.budget = budget; g.hud.spent = spent; g.hud.remaining = budget - spent;
+    g.hud.items = ids; g.hud.score = Math.round(ids.reduce((s, x) => s + (sc.get(x) || 0), 0));
+    g.hud.text = 'راجع سلتك: شيل أو ضيف منتجات، وبعدين اضغط «ابدأ التسوق».';
+    g.hudDirty = true;
+  }
+  function draftRemove(id) {
+    const d = draftRef.current; if (!d) return;
+    const ids = d.ids.filter((x) => x !== id);
+    setDraft({ ...d, ids }); syncDraftMap(ids, cfg.budget, cfg.mustHave || []);
+  }
+  function draftAdd(p) {
+    const d = draftRef.current; if (!d || d.ids.includes(p.id)) return;
+    const total = d.ids.reduce((s, x) => s + byId.get(x).price, 0);
+    const remaining = cfg.budget - total;
+    if (p.price > remaining) {
+      setBudgetAlert({ product: p, remaining, over: p.price - remaining, alts: similarCheaper(p, store.products, { exclude: new Set(d.ids), maxPrice: remaining }) });
+      return;
+    }
+    const ids = [...d.ids, p.id];
+    setDraft({ ...d, ids }); syncDraftMap(ids, cfg.budget, cfg.mustHave || []);
+  }
+  function backToSetup() { setDraft(null); gameRef.current.reset(); setLegInfo(null); setTab('setup'); }
+  // Step 2: the shopper confirmed the basket -> build the trip for exactly these products and walk it.
+  async function startShopping() {
+    const d = draftRef.current; if (!d || !d.ids.length) return;
+    scrollToMap();
+    setBusy(true); setError(''); setSummary(null);
+    try {
+      let full = d.plan;
+      const same = d.ids.length === d.plan.basket.ids.length && d.ids.every((x) => d.plan.basket.ids.includes(x));
+      if (!same) {
+        // force exactly the chosen products: every category excluded, chosen ids listed as must-have
+        const req = planRequest(cfg);
+        req.prefs.avoidCategories = store.categories.map((c) => c.id);
+        req.prefs.mustHave = d.ids;
+        const p = await api.plan(req);
+        if (!p.basket.feasible || p.basket.ids.length !== d.ids.length) throw new Error('السلة بعد التعديل أكبر من الميزانية.');
+        const sc = new Map(d.plan.scores.map((s) => [s.id, s.score]));
+        full = { ...p, scores: d.plan.scores, budget: cfg.budget, mode: 'ai', basket: { ...p.basket, edited: true, scoreSum: d.ids.reduce((s, x) => s + (sc.get(x) || 0), 0) } };
+      }
+      setPlan(full); setDraft(null); setTab('cart');
+      gameRef.current.setRadar(radar);
+      gameRef.current.play(full, { algo: cfg.path, skipScoring: true });
+    } catch (e) { setError(String(e.message || e)); } finally { setBusy(false); }
+  }
   function replay(algo, skipScoring = true) {
     if (!plan) return;
     setSummary(null);
@@ -210,7 +269,10 @@ export default function GameView({ store, assets, active = true }) {
           ))}
         </div>
         {tab === 'setup' && <SetupPanel store={store} byId={byId} cfg={cfg} setCfg={setCfg} onStart={startAI} busy={busy} error={error} />}
-        {tab === 'cart' && <CartPanel plan={plan} hud={hud} byId={byId} store={store} />}
+        {tab === 'cart' && (draft
+          ? <BasketReview draft={draft} budget={cfg.budget} mustHave={cfg.mustHave} byId={byId} store={store} busy={busy} error={error}
+              onRemove={draftRemove} onAdd={draftAdd} onBack={backToSetup} onStart={startShopping} />
+          : <CartPanel plan={plan} hud={hud} byId={byId} store={store} />)}
         {tab === 'search' && (
           <div className="panel-body">
             <p className="lead">اكتب اسم منتج وهتروح الكاميرا للرف بتاعه وتنوّره. لو كتبت غلط هيقترحلك الصح (Levenshtein).</p>

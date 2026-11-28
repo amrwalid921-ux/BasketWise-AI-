@@ -362,3 +362,12 @@ img, canvas, svg { max-width: 100%; }
 .budget-alert h4 { margin: 6px 0 0; }
 .budget-alert p { margin: 0; line-height: 1.7; }
 .ba-close { position: absolute; inset-block-start: 12px; inset-inline-end: 12px; width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; cursor: pointer; display: grid; place-items: center; }
+
+/* basket review step */
+.rv-bar { height: 12px; border: 2px solid var(--ink); border-radius: 8px; background: var(--surface); overflow: hidden; margin: 2px 0 6px; }
+.rv-bar > div { height: 100%; transition: width .25s, background .25s; }
+.rv-items li { grid-template-columns: 12px 34px minmax(0, 1fr) auto auto 34px; }
+.rv-remove { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 2px solid var(--ink); border-radius: 10px; background: var(--surface); color: var(--ink); cursor: pointer; padding: 0; }
+.rv-remove:hover { background: #ffd9d4; }
+.rv-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.rv-actions .primary { flex: 1 1 160px; }
