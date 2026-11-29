@@ -4,3 +4,4 @@ frontend/dist/
 frontend/public/assets/
 *.log
 .DS_Store
+assets/_review/

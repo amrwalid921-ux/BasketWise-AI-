@@ -33,7 +33,7 @@ function mulberry(a) {
 }
 const FONT = '"Cairo","Segoe UI",Tahoma,"DejaVu Sans",Arial,sans-serif';
 
-// -------------------------------------------------------------------------------- floor
+// floor
 function drawFloor(ctx, store, assets) {
   const { w, h } = store.grid;
   const rnd = mulberry(7);
@@ -108,7 +108,7 @@ function drawFloor(ctx, store, assets) {
   }
 }
 
-// -------------------------------------------------------------------------------- walls
+// walls
 function drawWalls(ctx, store) {
   const { w, h } = store.grid;
   // top wall
@@ -145,7 +145,7 @@ function drawWalls(ctx, store) {
   ctx.fillRect(0, by, w * T, 6);
 }
 
-// -------------------------------------------------------------------------------- fixtures
+// fixtures
 const WALL_PAL = {
   bakery: { body: ['#c9d0d8', '#aab3bd'], rim: '#111111', tray: '#e9bd78', back: '#d4a05a', lip: '#1748C8', accent: '#9db8ff', glass: false },
   dairy: { body: ['#c9d0d8', '#aab3bd'], rim: '#111111', tray: '#e3f1fb', back: '#cfe4f4', lip: '#1748C8', accent: '#9db8ff', glass: true },
@@ -288,7 +288,7 @@ function shade(hex, amt) {
   return `rgb(${r},${g},${b})`;
 }
 
-// -------------------------------------------------------------------------------- signs
+// signs
 function signPlate(ctx, x, y, w, h, accent, ar, en) {
   const color = '#1748C8';
   ctx.save();
@@ -319,7 +319,7 @@ function signPlate(ctx, x, y, w, h, accent, ar, en) {
   ctx.shadowColor = 'transparent';
 }
 
-// -------------------------------------------------------------------------------- props / zones
+// props / zones
 function drawDeco(ctx, d, assets) {
   const x = d.x * T, y = d.y * T, w = d.w * T, h = d.h * T;
   const img = assets.propImg[d.type];

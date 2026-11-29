@@ -50,7 +50,7 @@ export default function GameView({ store, assets, active = true }) {
   const scoresRef = useRef(null);
   scoresRef.current = planScores;
 
-  // ------------------------------------------------------------ engine lifecycle
+  // engine lifecycle
   useEffect(() => {
     const g = new Game(canvasRef.current, store, assets, {
       onHud: setHud,
@@ -108,7 +108,7 @@ export default function GameView({ store, assets, active = true }) {
     g.hudDirty = true;
   }
 
-  // ------------------------------------------------------------ AI mode
+  // AI mode
   const scrollToMap = () => { try { document.querySelector('.game-layout')?.scrollTo({ top: 0, behavior: 'smooth' }); window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { /* ignore */ } };
 
   // Step 1: ask the backend for the AI basket, but do NOT start walking yet — show it for review.
@@ -184,7 +184,7 @@ export default function GameView({ store, assets, active = true }) {
     gameRef.current.play(plan, { algo: algo || hud.algo, skipScoring });
   }
 
-  // ------------------------------------------------------------ challenge mode
+  // challenge mode
   async function startChallenge(preset) {
     scrollToMap();
     setBusy(true); setError(''); setSummary(null);
@@ -243,7 +243,7 @@ export default function GameView({ store, assets, active = true }) {
     setCh({ ...c, picks }); applyPicks(picks, c.preset);
   }
 
-  // ------------------------------------------------------------ controls
+  // controls
   const g = gameRef.current;
   const setSpeed = (s) => g && g.setSpeed(s);
   const togglePause = () => g && (g.setPaused(!hud.paused), setHud({ ...hud, paused: !hud.paused }));

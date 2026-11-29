@@ -1,5 +1,5 @@
-// Loads the SVG art from /assets and rasterises it once into canvases so that the
-// per-frame drawImage() calls are cheap (SVG images would be re-rasterised on every zoom change).
+// Loads the images from /assets and draws each one once into a canvas, so drawing them
+// every frame is cheap (an SVG would be re-rasterised on every zoom change).
 
 const loadImg = (src) =>
   new Promise((resolve, reject) => {

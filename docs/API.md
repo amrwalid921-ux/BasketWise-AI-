@@ -1,8 +1,6 @@
-# BasketWise AI — Backend contract (C++ ⇄ React)
+# BasketWise AI - Backend API
 
-The backend is a single C++17 binary with **no third-party libraries**. All algorithm code is written from
-scratch (see "From scratch" below). The React front-end talks to it through the JSON API below.
-This file is the contract: the front-end is written against it.
+The backend is a single C++17 binary with no third-party libraries. The React front-end talks to it through the JSON API below.
 
 * Binary: `backend/build/basketwise-server --port 8080 --data ../data/store.json`
 * All responses: `Content-Type: application/json; charset=utf-8`, `Access-Control-Allow-Origin: *`,
@@ -14,18 +12,13 @@ This file is the contract: the front-end is written against it.
 * `product.pickup` = the walkable cell the shopper stands on to take the product; `product.shelf` = shelf cell.
 * Prices are integer EGP. Product `id`s are 1..84.
 
-## From scratch (hard requirement)
+## Implementation notes
 
-Algorithms must not call library algorithms/containers that do the interesting work:
-no `std::sort/stable_sort/partial_sort/nth_element`, `std::priority_queue`, `std::make_heap`, `std::unordered_map/map/set`,
-`std::find`, `std::lower_bound`, `std::next_permutation`, `std::function` tricks that hide the logic, etc.
-`std::vector`, `std::string`, `std::array`, `<chrono>`, `<cstdint>` and plain I/O are fine as plumbing.
-Write your own binary heap, hash table, trie, merge/quick/heap/insertion/bubble/selection sort, BFS queue, etc.
-(Tests may use `std::sort` etc. as an *oracle* to verify results.)
+The sorting, searching, path finding and AI code does not use library algorithms or containers (`std::sort`, `std::priority_queue`,
+`std::map`, `std::unordered_map`, `std::find`, `std::next_permutation`). The heap, hash table, trie, sorts, JSON parser and HTTP server are
+our own code. `std::vector`, `std::string`, `std::array`, `<chrono>` and plain I/O are used as basic tools. The tests use `std::sort` only to check results.
 
-JSON: write a small JSON parser + writer yourself (objects, arrays, strings with \uXXXX, numbers, true/false/null).
-HTTP: minimal HTTP/1.1 server over POSIX sockets (thread-per-connection is fine), keep-alive optional,
-must handle `Content-Length` bodies up to 1 MB.
+The HTTP server is a small HTTP/1.1 server on POSIX sockets, one thread per connection. Request bodies up to 1 MB are accepted.
 
 ## Endpoints
 
@@ -62,7 +55,7 @@ Behaviour:
 Request: `{"by":"price|rating|popularity|deal|name|score","order":"asc|desc","algo":"merge|quick|heap|insertion|bubble|selection","ids":[...optional subset...],"scores":{"9":71.2,...}(for by=score),"trace":true|false}`
 * `deal` = `rating * (1 + discount/50) * 100 / price` (higher = better deal).
 * `name` sorts by normalised English name.
-* Sorts must be **stable-equivalent**: ties broken by `id` ascending (compare `(key, id)` pairs) so all algorithms return the same list.
+* Ties are broken by `id` ascending (the sorts compare `(key, id)` pairs), so every algorithm returns the same list.
 * `ids` default = all products.
 
 Response:
@@ -73,7 +66,7 @@ Response:
 `trace` (only when `trace:true`, max 30 000 entries, otherwise omitted and `"traceTruncated":true`): ops replayed on an
 index array `a = [0..n-1]` (positions of the *input* list): `[0,i,j]` compare positions i,j; `[1,i,j]` swap positions i,j;
 `[2,i,k]` overwrite position i with the element that started at input index k (merge sort aux-writes). Replaying
-all ops must end with `a` giving the sorted order. For `by` keys use the input order = `ids` order (or id order).
+all ops leaves `a` in the sorted order. The input order is the order of `ids` (or id order if `ids` is not sent).
 
 ### `POST /api/path`
 
@@ -84,7 +77,7 @@ With `"all":true`: `{"results":{"bfs":{...},"dijkstra":{...},"astar":{...}}}`.
 * `path` includes both endpoints; `steps` = number of moves; `cost` = sum of cost of entered cells.
 * `explored` = flat cell indices in the order cells were **expanded** (popped from queue / heap and finalised).
 * **BFS** ignores costs (minimum number of steps). **Dijkstra** and **A\*** minimise cost
-  (A\* heuristic = Manhattan distance × 1, admissible because min cell cost is 1). Tie-breaking must be deterministic.
+  (A\* heuristic = Manhattan distance × 1, admissible because min cell cost is 1). Ties are broken in a fixed order, so the result is always the same.
 * Unreachable: `{"path":[],"explored":[...],"steps":-1,"cost":-1,...}`.
 
 ### `POST /api/plan` — the whole pipeline

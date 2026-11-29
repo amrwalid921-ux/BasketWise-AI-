@@ -1,9 +1,7 @@
-// The game engine: owns the canvas, the camera, the shopper, and the "director" that plays
-// a plan (AI mode) or a hand-picked route (challenge mode) as a sequence of animated scenes.
-//
-// Everything that happens on screen is driven by the *game clock* (gt) so pause / speed work
-// uniformly. Scenes are written as plain async functions: `await this.wait(1.2)`,
-// `await this.anim(0.6, p => ...)`.
+// Game engine: owns the canvas, the camera and the shopper, and plays a plan (AI mode) or
+// the player's own route (challenge mode) as a sequence of animated scenes.
+// Everything on screen follows the game clock (gt), so pause and speed work for all of it.
+// A scene is an async function that uses `await this.wait(seconds)` and `await this.anim(seconds, fn)`.
 import { T, ALGO, clamp, lerp, ease, easeOut } from './constants.js';
 import { buildStaticLayer } from './world.js';
 
@@ -75,7 +73,7 @@ export class Game {
     this.requestFrame();
   }
 
-  // ------------------------------------------------------------------ setup / teardown
+  // setup / teardown
   freshHud() {
     return {
       phase: 'idle', budget: 0, spent: 0, remaining: 0, items: [], score: 0, steps: 0, effort: 0, expanded: 0,
@@ -191,7 +189,7 @@ export class Game {
     this.invalidate();
   }
 
-  // ------------------------------------------------------------------ camera
+  // camera
   fitZ() { return Math.min(this.view.w / this.W, this.view.h / this.H) * 0.985; }
   followZ() { return clamp(this.view.w / (17 * T), this.fitZ() * 1.3, 1.9); }
   fitCamera(snap) {
@@ -233,7 +231,7 @@ export class Game {
     this.canvas.style.cursor = p && this.cb.onProductClick ? 'pointer' : 'grab';
   }
 
-  // ------------------------------------------------------------------ clock helpers
+  // clock helpers
   setSpeed(s) { this.speed = s; this.hudDirty = true; this.invalidate(); }
   setPaused(p) { this.paused = p; this.invalidate(); }
   setRadar(on) { this.radarOn = on; this.invalidate(); }
@@ -264,7 +262,7 @@ export class Game {
     this.cb.onHud && this.cb.onHud({ ...this.hud, items: [...this.hud.items], phase: this.phase, speed: this.speed, paused: this.paused });
   }
 
-  // ------------------------------------------------------------------ main loop
+  // main loop
   loop(ts) {
     this.raf = null;
     if (!this.active) return;
@@ -339,7 +337,7 @@ export class Game {
     if (this.focus && this.gt > this.focus.until && !this.focus.sticky) this.clearFocus();
   }
 
-  // ------------------------------------------------------------------ drawing
+  // drawing
   draw() {
     const { ctx, view, cam } = this;
     const dpr = view.dpr;
@@ -588,7 +586,7 @@ export class Game {
     this.invalidate();
   }
 
-  // ------------------------------------------------------------------ product state helpers
+  // product state helpers
   clearHighlights() {
     for (const s of this.pst.values()) { s.dimT = 0; s.glowT = 0; s.heatT = 0; s.order = 0; }
   }
@@ -629,7 +627,7 @@ export class Game {
   }
   clearFocus() { this.focus = null; this.pulses = []; this.invalidate(); }
 
-  // ------------------------------------------------------------------ scenes
+  // scenes
   reset() {
     this.abort();
     this.clearFocus();
@@ -812,7 +810,7 @@ export class Game {
     this.cb.onDone && this.cb.onDone({ ...this.hud, items: [...this.hud.items] });
   }
 
-  // ------------------------------------------------------------------ challenge picking
+  // challenge picking
   startPick(cfg) {
     this.reset();
     this.phase = 'pick';
