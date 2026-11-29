@@ -4,9 +4,9 @@
 
 namespace bw {
 
-// ============================================================ hash table
+// Hash table
 uint64_t StringHashTable::hash(const std::string& s) {
-    uint64_t h = 1469598103934665603ULL;            // FNV-1a, 64 bit
+    uint64_t h = 1469598103934665603ULL;            // FNV-1a hash
     for (size_t i = 0; i < s.size(); i++) { h ^= (unsigned char)s[i]; h *= 1099511628211ULL; }
     return h;
 }
@@ -34,7 +34,7 @@ void StringHashTable::put(const std::string& key, int val) {
     nodes_.push_back(n);
     buckets_[b] = (int)nodes_.size() - 1;
     count_++;
-    if (count_ * 4 > buckets_.size() * 3) grow();   // keep load factor <= 0.75
+    if (count_ * 4 > buckets_.size() * 3) grow();   // grow the table when it is 75% full
 }
 
 const std::vector<int>* StringHashTable::get(const std::string& key, long long* probes) const {
@@ -46,7 +46,6 @@ const std::vector<int>* StringHashTable::get(const std::string& key, long long* 
     return nullptr;
 }
 
-// ============================================================ trie
 void Trie::insert(const CodePoints& word, int value) {
     int cur = 0;
     for (size_t i = 0; i < word.size(); i++) {
@@ -86,7 +85,6 @@ bool Trie::collect(const CodePoints& prefix, std::vector<int>& out, long long* v
     return true;
 }
 
-// ============================================================ elementary searches
 int binarySearchInt(const std::vector<int>& v, int target, long long* comparisons) {
     int lo = 0, hi = (int)v.size() - 1;
     while (lo <= hi) {
@@ -127,7 +125,7 @@ int linearSearchInt(const std::vector<int>& v, int target, long long* comparison
 }
 
 int levenshtein(const CodePoints& a, const CodePoints& b) {
-    // d[j] = distance between the first i chars of a and the first j chars of b (two rolling rows)
+    // d[j] = distance between the first i letters of a and the first j letters of b (we keep only two rows)
     size_t n = a.size(), m = b.size();
     std::vector<int> prev(m + 1), cur(m + 1);
     for (size_t j = 0; j <= m; j++) prev[j] = (int)j;
@@ -158,7 +156,6 @@ bool containsRun(const CodePoints& hay, const CodePoints& needle) {
     return false;
 }
 
-// ============================================================ product search index
 static std::string slugToText(const std::string& slug) {
     std::string r = slug;
     for (size_t i = 0; i < r.size(); i++) if (r[i] == '-') r[i] = ' ';
@@ -184,7 +181,7 @@ SearchIndex::SearchIndex(const Store& store) : store_(store) {
             }
         }
     }
-    // sorted ids (insertion sort is enough here: ids are already ascending, and it is our own sort anyway)
+    // sort the product ids so we can binary search them
     for (size_t i = 0; i < store.products.size(); i++) sortedIds_.push_back(store.products[i].id);
     SortStats st;
     std::vector<int> idx(sortedIds_.size());
@@ -195,24 +192,16 @@ SearchIndex::SearchIndex(const Store& store) : store_(store) {
     std::vector<int> sorted;
     for (size_t i = 0; i < idx.size(); i++) sorted.push_back(ids[idx[i]]);
     sortedIds_ = sorted;
-
-    std::vector<std::string> names;
-    for (size_t i = 0; i < store.products.size(); i++) names.push_back(normalize(store.products[i].en));
-    std::vector<int> nidx(names.size());
-    for (size_t i = 0; i < nidx.size(); i++) nidx[i] = (int)i;
-    auto byName = [&names](int a, int b) { return names[a] < names[b]; };
-    makeSorter(byName, st).merge(nidx);
-    for (size_t i = 0; i < nidx.size(); i++) sortedNames_.push_back(names[nidx[i]]);
 }
 
 namespace {
-struct Cand { int product; int rank; int dist; };   // rank: 0 id/exact, 1 prefix, 2 substring, 3 fuzzy
+struct Cand { int product; int rank; int dist; };   // rank: 0 id/exact, 1 prefix, 2 substring, 3 typo
 
 const char* rankName(int r) {
     switch (r) { case 0: return "exact"; case 1: return "prefix"; case 2: return "substring"; default: return "fuzzy"; }
 }
 
-// merge a candidate into the list keeping the best (lowest) rank / distance per product
+// add a candidate, but keep only the best rank and distance for each product
 void addCand(std::vector<Cand>& cs, int product, int rank, int dist) {
     for (size_t i = 0; i < cs.size(); i++) {
         if (cs[i].product == product) {
@@ -251,7 +240,7 @@ SearchOutput SearchIndex::search(const std::string& query, int limit) const {
     // ---------------- 1. product id
     int id = 0;
     CodePoints qraw = q;
-    // "#12", "P012", "p12", "12": remove inner spaces for the id form ("# 12")
+    // ids can be written as "#12", "P012", "p12" or "12"
     CodePoints compact;
     for (size_t i = 0; i < qraw.size(); i++) if (qraw[i] != ' ') compact.push_back(qraw[i]);
     if (parseIdQuery(compact, id)) {
@@ -281,12 +270,12 @@ SearchOutput SearchIndex::search(const std::string& query, int limit) const {
     // ---------------- 2b. prefix of a name / of every query word (trie)
     {
         std::vector<CodePoints> qwords = splitWords(q);
-        std::vector<int> inter;     // products matching ALL query words as a word-prefix
+        std::vector<int> inter;     // products where every query word matches the start of a word
         bool first = true, ok = true;
         for (size_t w = 0; w < qwords.size() && ok; w++) {
             std::vector<int> found;
             if (!trie_.collect(qwords[w], found, &out.comparisons)) { ok = false; break; }
-            // dedupe + keep sorted order of first appearance
+            // remove duplicates
             std::vector<int> uniq;
             for (size_t i = 0; i < found.size(); i++) {
                 bool dup = false;
@@ -302,7 +291,7 @@ SearchOutput SearchIndex::search(const std::string& query, int limit) const {
             }
         }
         if (ok && !first) for (size_t i = 0; i < inter.size(); i++) addCand(cands, inter[i], 1, 0);
-        // the whole query as a prefix of a full name ("full cream" -> "full cream milk 1l")
+        // the whole query as the start of a name ("full cream" -> "full cream milk 1l")
         if (qwords.size() > 1) {
             std::vector<int> found;
             if (trie_.collect(q, found, &out.comparisons)) for (size_t i = 0; i < found.size(); i++) addCand(cands, found[i], 1, 0);
@@ -310,7 +299,7 @@ SearchOutput SearchIndex::search(const std::string& query, int limit) const {
         if (!cands.empty() && out.algo.empty()) out.algo = "trie";
     }
 
-    // ---------------- 2c. substring of any entry (linear scan with our own matcher)
+    // ---------------- 2c. substring of any name (linear scan)
     if (cands.empty() && q.size() >= 2) {
         for (size_t i = 0; i < entries_.size(); i++) {
             out.comparisons++;
@@ -320,7 +309,7 @@ SearchOutput SearchIndex::search(const std::string& query, int limit) const {
     }
     if (!cands.empty()) needFuzzy = false;
 
-    // ---------------- 2d. fuzzy: Levenshtein against every entry (typo suggestion)
+    // ---------------- 2d. typos: Levenshtein distance against every name
     if (needFuzzy) {
         int maxd = (int)q.size() / 3;
         if (maxd < 1) maxd = 1;
@@ -337,7 +326,7 @@ SearchOutput SearchIndex::search(const std::string& query, int limit) const {
     }
     if (out.algo.empty()) out.algo = "none";
 
-    // ---------------- rank: (rank, distance, popularity desc, id) with our merge sort
+    // ---------------- order by rank, then distance, then popularity, then id (merge sort)
     const Store& st = store_;
     const std::vector<Cand>& cl = cands;
     auto less = [&cl, &st](int a, int b) {

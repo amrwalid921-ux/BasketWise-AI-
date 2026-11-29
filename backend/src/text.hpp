@@ -1,11 +1,11 @@
-// text.hpp - UTF-8 decoding + query normalisation (English + Arabic).
+// text.hpp : reading UTF-8 text and cleaning search words (English + Arabic).
 //
-// Normalisation makes "عيش بلدى", "عَيْش بلدي" and "عيش  بلدي" identical, and "Milk" == "milk":
-//   * ASCII letters lower-cased, ASCII punctuation (e.g. '-', '(' ) turned into spaces
-//   * Arabic diacritics (tashkeel U+064B..U+065F, U+0670) and tatweel (U+0640) removed
-//   * alef variants (أ إ آ ٱ) -> ا ; alef maqsura ى -> ي ; ta marbuta ة -> ه
-//   * Arabic-Indic digits -> ASCII digits
-//   * runs of whitespace collapsed, ends trimmed
+// Cleaning makes different spellings of the same word equal, e.g. "Milk" == "milk":
+//   * English letters become lowercase, symbols like '-' or '(' become spaces
+//   * Arabic tashkeel (diacritics) and tatweel are removed
+//   * alef forms (أ إ آ ٱ) become ا ,  ى becomes ي ,  ة becomes ه
+//   * Arabic digits become normal digits
+//   * extra spaces are removed
 #pragma once
 #include <cstdint>
 #include <string>

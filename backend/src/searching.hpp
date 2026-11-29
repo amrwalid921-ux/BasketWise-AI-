@@ -1,10 +1,10 @@
-// searching.hpp - search structures written from scratch:
-//   StringHashTable  separate-chaining hash table (FNV-1a)       exact lookup      O(1) average
-//   Trie             code-point trie (English + Arabic)           prefix lookup     O(len + matches)
-//   binary search    over sorted ids / sorted strings                               O(log n)
-//   levenshtein      two-row dynamic programming edit distance    typo suggestion   O(|a|*|b|)
-//   linear scan      baseline used by the benchmark                                 O(n)
-// SearchIndex ties them together into the product search used by GET /api/search.
+// searching.hpp : the search data structures:
+//   StringHashTable  hash table (chaining)            exact word lookup      O(1) average
+//   Trie             prefix tree (English + Arabic)   prefix search          O(length of word)
+//   binary search    on sorted ids / sorted names                            O(log n)
+//   levenshtein      edit distance (dynamic prog.)    typo suggestions       O(|a| * |b|)
+//   linear scan      plain loop, used as a baseline in the benchmark         O(n)
+// SearchIndex combines them for GET /api/search.
 #pragma once
 #include "store.hpp"
 #include "text.hpp"
@@ -14,7 +14,6 @@
 
 namespace bw {
 
-// ------------------------------------------------------------------ hash table
 class StringHashTable {
 public:
     StringHashTable() { buckets_.assign(64, -1); }
@@ -33,7 +32,6 @@ private:
     void grow();
 };
 
-// ------------------------------------------------------------------ trie
 class Trie {
 public:
     Trie() { nodes_.push_back(Node()); }
@@ -41,7 +39,6 @@ public:
     // Collect every value stored at or below the node reached by `prefix` (deterministic DFS order).
     // `visited` (optional) counts trie nodes touched. Returns false if the prefix does not exist.
     bool collect(const CodePoints& prefix, std::vector<int>& out, long long* visited = nullptr) const;
-    size_t nodeCount() const { return nodes_.size(); }
 
 private:
     struct Node { std::vector<std::pair<uint32_t, int>> kids; std::vector<int> values; };
@@ -49,7 +46,6 @@ private:
     void dfs(int node, std::vector<int>& out, long long* visited) const;
 };
 
-// ------------------------------------------------------------------ elementary searches
 // Index of `target` in the ascending vector, or -1. `comparisons` counts probes.
 int binarySearchInt(const std::vector<int>& sorted, int target, long long* comparisons = nullptr);
 int binarySearchString(const std::vector<std::string>& sorted, const std::string& target, long long* comparisons = nullptr);
@@ -60,7 +56,6 @@ int levenshtein(const CodePoints& a, const CodePoints& b);
 // Does `hay` contain `needle` as a contiguous run?
 bool containsRun(const CodePoints& hay, const CodePoints& needle);
 
-// ------------------------------------------------------------------ product search
 struct SearchHit {
     int productId = 0;
     std::string match;   // "id" | "exact" | "prefix" | "substring" | "fuzzy"
@@ -84,11 +79,9 @@ public:
     explicit SearchIndex(const Store& store);
     SearchOutput search(const std::string& query, int limit) const;
 
-    // exposed for the benchmark
-    const std::vector<std::string>& sortedNames() const { return sortedNames_; }
+    // used by the benchmark
     const StringHashTable& hashTable() const { return exact_; }
     const Trie& trie() const { return trie_; }
-    const std::vector<int>& sortedIds() const { return sortedIds_; }
 
 private:
     struct Entry { CodePoints text; int product; bool word; };
@@ -97,7 +90,6 @@ private:
     StringHashTable exact_;           // normalised full name -> product index
     Trie trie_;                       // every word and every full name -> product index
     std::vector<int> sortedIds_;      // product ids ascending (binary search)
-    std::vector<std::string> sortedNames_;  // normalised English names ascending (benchmark)
 };
 
 }  // namespace bw

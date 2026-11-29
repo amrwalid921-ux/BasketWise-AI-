@@ -27,13 +27,12 @@ bool Json::getBool(const std::string& key, bool def) const {
     const Json* j = get(key); return (j && j->isBool()) ? j->b : def;
 }
 
-// ---------------------------------------------------------------- number / string output
 void appendNumber(std::string& out, double v) {
     if (!std::isfinite(v)) { out += "null"; return; }
     if (v == std::floor(v) && std::fabs(v) < 1e15) { out += std::to_string((long long)v); return; }
     char buf[40];
     snprintf(buf, sizeof buf, "%.15g", v);
-    if (strtod(buf, nullptr) != v) snprintf(buf, sizeof buf, "%.17g", v);  // not round-trippable: more digits
+    if (strtod(buf, nullptr) != v) snprintf(buf, sizeof buf, "%.17g", v);  // not exact, use more digits
     out += buf;
 }
 void appendRounded(std::string& out, double v, int decimals) {
@@ -92,7 +91,6 @@ void Json::dumpTo(std::string& out) const {
 }
 std::string Json::dump() const { std::string r; dumpTo(r); return r; }
 
-// ---------------------------------------------------------------- parser
 namespace {
 struct Parser {
     const char* p; const char* end; const char* begin;

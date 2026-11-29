@@ -9,7 +9,6 @@ namespace bw {
 
 namespace {
 
-// ---------------------------------------------------------------- sorting
 void benchSorting(JsonWriter& w, Rng& rng) {
     const char* algos[6] = {"merge", "quick", "heap", "insertion", "selection", "bubble"};
     const char* datasets[4] = {"random", "sorted", "reversed", "nearly-sorted"};
@@ -42,7 +41,6 @@ void benchSorting(JsonWriter& w, Rng& rng) {
     w.endArray().endObject();
 }
 
-// ---------------------------------------------------------------- searching
 std::string makeName(Rng& rng, int i) {
     static const char* syl[] = {"ba", "ko", "mi", "ra", "su", "te", "no", "li", "da", "fe", "go", "hu"};
     std::string s;
@@ -61,7 +59,7 @@ void writeSearchRows(JsonWriter& w, const SearchRow* rows, int n) {
 }
 
 void benchSearchOn(JsonWriter& w, const std::vector<std::string>& names, int queries, int fuzzyQueries, Rng& rng, const SearchIndex* real) {
-    // build the structures under test on `names`
+    // build the structures we want to test
     int n = (int)names.size();
     StringHashTable hash;
     Trie trie;
@@ -82,7 +80,7 @@ void benchSearchOn(JsonWriter& w, const std::vector<std::string>& names, int que
     }
     for (int i = 0; i < fuzzyQueries; i++) {
         CodePoints c = decodeUtf8(names[rng.below(n)]);
-        if (c.size() > 3) c.erase(c.begin() + 1 + rng.below((int)c.size() - 2));   // one deleted letter = typo
+        if (c.size() > 3) c.erase(c.begin() + 1 + rng.below((int)c.size() - 2));   // delete one letter to make a typo
         typos[i] = c;
     }
     SearchRow rows[5];
@@ -134,7 +132,7 @@ void benchSearching(JsonWriter& w, const Store& store, const SearchIndex& index,
     w.key("searching").beginObject();
     w.kvInt("catalogSize", (long long)names.size()).kvInt("queries", 2000);
     benchSearchOn(w, names, 2000, 2000, rng, &index);
-    // the same experiment on a much bigger synthetic catalog shows how the algorithms scale
+    // same test on a much bigger fake catalog to see how the algorithms scale
     std::vector<std::string> big;
     for (int i = 0; i < 20000; i++) big.push_back(makeName(rng, i));
     w.key("scaled").beginObject().kvInt("catalogSize", (long long)big.size()).kvInt("queries", 2000);
@@ -143,7 +141,6 @@ void benchSearching(JsonWriter& w, const Store& store, const SearchIndex& index,
     w.endObject();
 }
 
-// ---------------------------------------------------------------- pathfinding
 void benchPaths(JsonWriter& w, const Store& s, Rng& rng) {
     std::vector<int> cells;
     for (int i = 0; i < s.W * s.H; i++) if (s.cost[i] != 0) cells.push_back(i);
@@ -171,7 +168,6 @@ void benchPaths(JsonWriter& w, const Store& s, Rng& rng) {
     w.endArray().endObject();
 }
 
-// ---------------------------------------------------------------- knapsack
 void benchKnapsack(JsonWriter& w, const Store& s) {
     Prefs prefs;
     prefs.categoryWeights.push_back(std::make_pair(std::string("dairy"), 2));
@@ -202,7 +198,6 @@ void benchKnapsack(JsonWriter& w, const Store& s) {
     w.endArray().endObject();
 }
 
-// ---------------------------------------------------------------- TSP
 void benchTsp(JsonWriter& w, const Store& s, Rng& rng) {
     const int sizes[5] = {6, 8, 10, 12, 14};
     const int trials = 5;
@@ -211,7 +206,7 @@ void benchTsp(JsonWriter& w, const Store& s, Rng& rng) {
         int n = sizes[si];
         double cost[4] = {0, 0, 0, 0}, us[4] = {0, 0, 0, 0};
         for (int t = 0; t < trials; t++) {
-            // random distinct products
+            // random different products
             std::vector<int> pool;
             for (size_t i = 0; i < s.products.size(); i++) pool.push_back((int)i);
             for (int i = (int)pool.size() - 1; i > 0; i--) { int j = rng.below(i + 1); int tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp; }

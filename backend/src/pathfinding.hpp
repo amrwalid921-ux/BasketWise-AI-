@@ -1,17 +1,11 @@
-// pathfinding.hpp - shortest paths on the store grid (4-connected), written from scratch.
+// pathfinding.hpp : finding the shortest path on the store grid (moves: up, right, down, left).
 //
-//   BFS       queue-based, finds the path with the FEWEST STEPS. It ignores the cost of cells, so on a
-//             weighted grid (wet floor, crowds) its path can be more expensive than the optimum.
-//   Dijkstra  binary-heap priority queue, finds the path with the LOWEST COST on the weighted grid.
-//   A*        Dijkstra guided by the Manhattan-distance heuristic (admissible and consistent because the
-//             cheapest cell costs 1). Same optimal cost as Dijkstra but expands far fewer cells.
+//   BFS       uses a queue. Gives the path with the fewest steps but ignores cell costs.
+//   Dijkstra  uses a priority queue (min heap). Gives the path with the lowest total cost.
+//   A*        like Dijkstra but guided by the Manhattan distance to the goal, so it checks fewer cells.
 //
-// Cost model: the cost of a path is the sum of the costs of the cells it ENTERS (the start is free).
-// `explored` is the order in which cells were expanded (removed from the queue / heap and finalised);
-// the front-end shows it as the "radar" while the algorithm thinks.
-//
-// Deterministic tie-breaking: neighbours are visited in the fixed order up, right, down, left and every
-// heap entry carries an insertion sequence number as its last key.
+// The cost of a path = sum of the costs of the cells we step into (the start cell is free).
+// "explored" is the order in which cells were checked; the website shows it as the radar animation.
 #pragma once
 #include "store.hpp"
 #include <string>
@@ -29,7 +23,7 @@ struct PathResult {
     long long timeNs = 0;
 };
 
-// A binary min-heap with three lexicographic keys, used by Dijkstra and A*. Written from scratch.
+// Min heap (priority queue) used by Dijkstra and A*. Items are compared by k1, then k2, then k3.
 struct HeapItem { long long k1, k2, k3; int node; };
 
 class MinHeap {

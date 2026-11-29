@@ -53,7 +53,7 @@ bool parseBody(const HttpRequest& req, Json& out, HttpResponse& err) {
     return true;
 }
 
-// ------------------------------------------------------------------ /api/search
+// /api/search
 HttpResponse handleSearch(Context& ctx, const HttpRequest& req) {
     std::string q = queryParam(req.query, "q");
     std::string lim = queryParam(req.query, "limit");
@@ -81,7 +81,7 @@ HttpResponse handleSearch(Context& ctx, const HttpRequest& req) {
     return jsonOk(w.result());
 }
 
-// ------------------------------------------------------------------ /api/sort
+// /api/sort
 HttpResponse handleSort(Context& ctx, const HttpRequest& req) {
     Json j; HttpResponse err;
     if (!parseBody(req, j, err)) return err;
@@ -149,7 +149,7 @@ HttpResponse handleSort(Context& ctx, const HttpRequest& req) {
     return jsonOk(w.result());
 }
 
-// ------------------------------------------------------------------ /api/path
+// /api/path
 void writePathResult(JsonWriter& w, const Store& s, const std::string& algo, const PathResult& p) {
     w.beginObject();
     w.kv("algo", algo);
@@ -190,7 +190,7 @@ HttpResponse handlePath(Context& ctx, const HttpRequest& req) {
     return jsonOk(w.result());
 }
 
-// ------------------------------------------------------------------ /api/plan , /api/evaluate
+// /api/plan and /api/evaluate
 HttpResponse handlePlan(Context& ctx, const HttpRequest& req) {
     Json j; HttpResponse err;
     if (!parseBody(req, j, err)) return err;
@@ -213,7 +213,7 @@ HttpResponse handleEvaluate(Context& ctx, const HttpRequest& req) {
     return jsonOk(evalToJson(evaluateChoice(ctx.store, pr, ids, algo)));
 }
 
-// ------------------------------------------------------------------ /api/benchmark
+// /api/benchmark
 HttpResponse handleBenchmark(Context& ctx, const HttpRequest& req) {
     std::string sd = queryParam(req.query, "seed");
     unsigned long long seed = sd.empty() ? 42ULL : strtoull(sd.c_str(), nullptr, 10);

@@ -1,6 +1,6 @@
-// json.hpp - a small from-scratch JSON library.
-//   * Json        : DOM value + recursive-descent parser (RFC 8259: \uXXXX incl. surrogate pairs).
-//   * JsonWriter  : streaming writer used for big responses (no intermediate DOM, appends to one string).
+// json.hpp : a small JSON library (we wrote it instead of using a ready one).
+//   Json        reads JSON text into a tree of values (recursive descent parser).
+//   JsonWriter  builds big JSON responses directly into one string.
 #pragma once
 #include <string>
 #include <utility>

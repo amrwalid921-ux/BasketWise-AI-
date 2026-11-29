@@ -1,4 +1,4 @@
-// store.hpp - the supermarket data model loaded from data/store.json.
+// store.hpp : the supermarket data (products, categories, grid) loaded from data/store.json.
 #pragma once
 #include <cstdint>
 #include <string>
@@ -20,10 +20,6 @@ struct Product {
     int shelfX = 0, shelfY = 0;     // shelf cell
     std::string fixture, side;
     int slot = 0;
-    bool hasTag(const std::string& t) const {
-        for (size_t i = 0; i < tags.size(); i++) if (tags[i] == t) return true;
-        return false;
-    }
 };
 
 struct Store {

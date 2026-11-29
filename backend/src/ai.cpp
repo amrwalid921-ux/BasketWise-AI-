@@ -4,7 +4,7 @@
 
 namespace bw {
 
-// ============================================================ 1. preference scoring
+// Scoring
 int Prefs::weightOf(const std::string& cat) const {
     for (size_t i = 0; i < categoryWeights.size(); i++) if (categoryWeights[i].first == cat) return categoryWeights[i].second;
     return 0;
@@ -77,14 +77,14 @@ std::vector<ScoredProduct> scoreProducts(const Store& s, const Prefs& p, const W
     return out;
 }
 
-// ============================================================ 2. knapsack
+// Knapsack
 KnapsackResult knapsackDP(const std::vector<int>& w, const std::vector<long long>& v, int capacity) {
     Stopwatch sw;
     KnapsackResult r;
     int n = (int)w.size();
     if (capacity < 0) capacity = 0;
     size_t C = (size_t)capacity + 1;
-    std::vector<long long> dp(C, 0);                 // dp[c] = best value with capacity c using the items seen so far
+    std::vector<long long> dp(C, 0);                 // dp[c] = best total score we can get with budget c
     std::vector<unsigned char> take((size_t)n * C, 0);
     for (int i = 0; i < n; i++) {
         for (int c = capacity; c >= w[i]; c--) {
@@ -97,7 +97,7 @@ KnapsackResult knapsackDP(const std::vector<int>& w, const std::vector<long long
     for (int i = n - 1; i >= 0; i--) {
         if (take[(size_t)i * C + c]) { r.chosen.push_back(i); c -= w[i]; r.weight += w[i]; r.value += v[i]; }
     }
-    // chosen is in descending index order; make it ascending (simple reversal)
+    // we collected items from last to first, so reverse them
     for (size_t a = 0, b = r.chosen.size(); a + 1 < b; a++, b--) { int t = r.chosen[a]; r.chosen[a] = r.chosen[b - 1]; r.chosen[b - 1] = t; }
     r.timeUs = sw.ns() / 1000;
     return r;
@@ -109,7 +109,7 @@ KnapsackResult knapsackGreedy(const std::vector<int>& w, const std::vector<long 
     int n = (int)w.size();
     std::vector<int> idx(n);
     for (int i = 0; i < n; i++) idx[i] = i;
-    // best value-per-price first: v[a]/w[a] > v[b]/w[b]  <=>  v[a]*w[b] > v[b]*w[a]
+    // sort by score per price (highest first). Cross multiply to avoid dividing
     auto better = [&w, &v](int a, int b) {
         long long l = v[a] * w[b], rgt = v[b] * w[a];
         if (l != rgt) return l > rgt;
@@ -166,7 +166,7 @@ KnapsackResult knapsackBrute(const std::vector<int>& w, const std::vector<long l
     return r;
 }
 
-// ============================================================ 3. TSP
+// TSP (visit order)
 long long tourCost(const std::vector<int>& D, int n, const std::vector<int>& order) {
     int m = n + 2;
     long long sum = 0;
@@ -179,12 +179,12 @@ long long tourCost(const std::vector<int>& D, int n, const std::vector<int>& ord
 TspResult tspHeldKarp(const std::vector<int>& D, int n) {
     Stopwatch sw;
     TspResult r;
-    if (n > 18) { r = tsp2Opt(D, n); return r; }     // exact DP is only practical for small n
+    if (n > 18) { r = tsp2Opt(D, n); return r; }     // Held-Karp is too slow for big n, so use 2-opt
     int m = n + 2;
     if (n == 0) { r.cost = D[(size_t)0 * m + 1]; r.timeUs = sw.ns() / 1000; return r; }
     const int INF = 1000000000;
     size_t full = (size_t)1 << n;
-    // dp[mask][j] = cheapest way to leave the start, visit exactly the items in `mask` and stand on item j
+    // dp[mask][j] = cheapest way to start, visit exactly the items in mask, and end at item j
     std::vector<int> dp(full * n, INF), parent(full * n, -1);
     for (int j = 0; j < n; j++) dp[((size_t)1 << j) * n + j] = D[(size_t)0 * m + (j + 1)];
     for (size_t mask = 1; mask < full; mask++) {
@@ -253,7 +253,7 @@ TspResult tsp2Opt(const std::vector<int>& D, int n, const std::vector<int>* star
         improved = false;
         for (int i = 0; i + 1 < n; i++) {
             for (int j = i + 1; j < n; j++) {
-                // reverse the segment order[i..j] and keep it if the whole tour got cheaper
+                // try reversing the part between i and j, keep it if the tour gets cheaper
                 std::vector<int> cand = r.order;
                 for (int a = i, b = j; a < b; a++, b--) { int t = cand[a]; cand[a] = cand[b]; cand[b] = t; }
                 long long c = tourCost(D, n, cand);
@@ -314,13 +314,13 @@ std::vector<int> buildDistMatrix(const Store& s, const std::vector<int>& cells) 
     return D;
 }
 
-// ============================================================ 4. pipeline
+// Building the full plan
 static int cellOf(const Store& s, int x, int y) { return y * s.W + x; }
 
 Basket selectBasket(const Store& s, const std::vector<ScoredProduct>& sc, const PlanRequest& req) {
     Basket b;
     b.algo = req.knapsack == "greedy" ? "greedy" : "dp";
-    // must-have products (valid + unique)
+    // products the user must have (valid and no duplicates)
     std::vector<int> must;
     for (size_t i = 0; i < req.prefs.mustHave.size(); i++) {
         int id = req.prefs.mustHave[i];
@@ -333,10 +333,10 @@ Basket selectBasket(const Store& s, const std::vector<ScoredProduct>& sc, const 
     int mustCost = 0;
     for (size_t i = 0; i < must.size(); i++) mustCost += s.byId(must[i])->price;
 
-    std::vector<int> forced;   // must-haves that fit
+    std::vector<int> forced;   // must-haves that fit in the budget
     if (mustCost <= req.budget) forced = must;
     else {
-        // not everything fits: keep the best score-per-pound ones
+        // not everything fits: keep the ones with the best score per price
         std::vector<int> idx(must.size());
         for (size_t i = 0; i < idx.size(); i++) idx[i] = (int)i;
         auto better = [&](int a, int c) {
@@ -379,7 +379,7 @@ Basket selectBasket(const Store& s, const std::vector<ScoredProduct>& sc, const 
     }
     int sumW = 0;
     for (size_t i = 0; i < weights.size(); i++) sumW += weights[i];
-    int cap = remaining < sumW ? remaining : sumW;     // a bigger table could never be used
+    int cap = remaining < sumW ? remaining : sumW;     // no need for a bigger table
     KnapsackResult dp = knapsackDP(weights, values, cap);
     KnapsackResult gr = knapsackGreedy(weights, values, cap);
     const KnapsackResult& pick = (b.algo == "greedy") ? gr : dp;
@@ -470,7 +470,6 @@ PlanResult makePlan(const Store& s, const PlanRequest& req) {
     return r;
 }
 
-// ------------------------------------------------------------------ request parsing
 static bool readIntArray(const Json* j, std::vector<int>& out) {
     if (!j) return true;
     if (!j->isArray()) return false;
@@ -526,7 +525,6 @@ bool parsePlanRequest(const Json& j, PlanRequest& r, std::string& err) {
     return true;
 }
 
-// ------------------------------------------------------------------ response writers
 static void writeLegSet(JsonWriter& w, const Store& s, const LegSet& ls, const std::vector<int>& cells) {
     (void)cells;
     w.beginObject();
@@ -615,11 +613,11 @@ std::string planToJson(const Store& s, const PlanResult& r) {
     return w.result();
 }
 
-// ============================================================ challenge mode
+// Checking the player's own basket
 EvalResult evaluateChoice(const Store& s, const PlanRequest& req, const std::vector<int>& idsIn, const std::string& algo) {
     EvalResult e;
     std::vector<ScoredProduct> sc = scoreProducts(s, req.prefs, req.weights);
-    // dedupe, keep the player's order
+    // remove duplicates, keep the player's order
     std::vector<int> ids;
     bool unknown = false;
     for (size_t i = 0; i < idsIn.size(); i++) {

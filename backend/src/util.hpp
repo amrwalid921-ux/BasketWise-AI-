@@ -1,4 +1,4 @@
-// util.hpp - tiny helpers shared by every module: monotonic timer and a deterministic PRNG.
+// util.hpp : small helpers used everywhere: a timer and a simple random number generator.
 #pragma once
 #include <chrono>
 #include <cstdint>

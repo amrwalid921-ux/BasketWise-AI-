@@ -15,7 +15,7 @@ CodePoints decodeUtf8(const std::string& s) {
         else if ((c >> 4) == 0xE) { cp = c & 0x0F; extra = 2; }
         else if ((c >> 3) == 0x1E) { cp = c & 0x07; extra = 3; }
         else { cp = 0xFFFD; }
-        if (extra && i + extra >= n) { out.push_back(0xFFFD); break; }  // truncated sequence
+        if (extra && i + extra >= n) { out.push_back(0xFFFD); break; }  // incomplete character
         for (int k = 1; k <= extra; k++) cp = (cp << 6) | ((unsigned char)s[i + k] & 0x3F);
         out.push_back(cp);
         i += 1 + extra;

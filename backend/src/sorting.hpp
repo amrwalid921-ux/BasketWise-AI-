@@ -1,22 +1,18 @@
-// sorting.hpp - six comparison sorts written from scratch (no std::sort / std::stable_sort).
+// sorting.hpp : the sorting algorithms (bubble, selection, insertion, merge, quick, heap).
+// We wrote them ourselves instead of using std::sort.
 //
-// All sorts work on a std::vector<int> `a` and a strict-weak-order functor `less(x, y)` meaning
-// "element x must come before element y".  Every algorithm counts honestly:
-//   comparisons : calls to less()
-//   swaps       : exchanges of two array slots
-//   writes      : element assignments (insertion shifts, merge-sort aux copies)
-// and can optionally record a trace of operations so the UI can replay/animate the algorithm:
-//   [0,i,j] compare positions i and j      [1,i,j] swap positions i and j
-//   [2,i,v] position i now holds element v (v = the *value* stored there; in /api/sort the values
-//           are the original input indices, so replaying on [0..n-1] reproduces the real array)
+// Each sort takes a vector of numbers and a "less" function that says which element goes first.
+// While sorting we count comparisons, swaps and writes so we can compare the algorithms.
+// We can also record every step (a trace) so the website can animate the sort:
+//   {0,i,j} compare i and j     {1,i,j} swap i and j     {2,i,v} put value v in position i
 //
-// Complexities (n elements):
-//   bubble     O(n^2) compares, O(n^2) swaps, stable, adaptive (stops when a pass has no swap)
-//   selection  O(n^2) compares, O(n) swaps, unstable
-//   insertion  O(n^2) worst / O(n) when nearly sorted, stable, shifts instead of swaps
-//   merge      O(n log n) always, stable, O(n) extra memory
-//   quick      O(n log n) average (median-of-three pivot), O(n^2) worst, in place, unstable
-//   heap       O(n log n) always, in place, unstable
+// Time complexity (n = number of elements):
+//   bubble     O(n^2)             stable
+//   selection  O(n^2)             fewest swaps
+//   insertion  O(n^2), O(n) if almost sorted   stable
+//   merge      O(n log n)         stable, needs extra memory
+//   quick      O(n log n) average, O(n^2) worst   (pivot = median of 3)
+//   heap       O(n log n)         in place
 #pragma once
 #include <array>
 #include <string>

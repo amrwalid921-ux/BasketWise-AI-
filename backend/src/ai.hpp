@@ -1,12 +1,12 @@
-// ai.hpp - the "AI" part of BasketWise, all from scratch:
+// ai.hpp : the "AI" part of BasketWise. It is classic algorithms, not machine learning:
 //
-//   1. Preference scoring   content-based model: category / tag taste of the user + value-for-money,
-//                           popularity and discount signals -> a score 0..100 for every product.
-//   2. Basket selection     0/1 knapsack: maximise the total score without exceeding the budget
-//                           (exact dynamic programming; greedy by score/price and brute force for comparison).
-//   3. Visit ordering       travelling-salesman problem on real shortest-path distances inside the store
-//                           (Held-Karp exact DP, nearest neighbour, 2-opt local search).
-//   4. Routes               shortest paths between consecutive stops with BFS / Dijkstra / A*.
+//   1. Scoring        gives every product a score from 0 to 100 using the user's likes,
+//                     value for money, popularity and discount.
+//   2. Basket         0/1 knapsack: pick products with the highest total score within the budget
+//                     (dynamic programming; greedy and brute force are there for comparison).
+//   3. Visit order    travelling salesman problem (TSP) on the real walking distances in the store
+//                     (Held-Karp exact, nearest neighbour, 2-opt).
+//   4. Routes         shortest path between the stops with BFS / Dijkstra / A*.
 #pragma once
 #include "json.hpp"
 #include "pathfinding.hpp"
@@ -17,7 +17,6 @@
 
 namespace bw {
 
-// ------------------------------------------------------------------ 1. scoring
 struct Prefs {
     std::vector<std::pair<std::string, int>> categoryWeights;   // -3..3
     std::vector<std::string> avoidCategories, likedTags, dislikedTags;
@@ -37,7 +36,6 @@ struct ScoredProduct {
 
 std::vector<ScoredProduct> scoreProducts(const Store& s, const Prefs& p, const Weights& w);
 
-// ------------------------------------------------------------------ 2. knapsack
 struct KnapsackResult {
     std::vector<int> chosen;     // indices into the item arrays
     long long value = 0;
@@ -49,7 +47,6 @@ KnapsackResult knapsackDP(const std::vector<int>& weight, const std::vector<long
 KnapsackResult knapsackGreedy(const std::vector<int>& weight, const std::vector<long long>& value, int capacity);
 KnapsackResult knapsackBrute(const std::vector<int>& weight, const std::vector<long long>& value, int capacity);  // n <= 24
 
-// ------------------------------------------------------------------ 3. TSP
 // D is an (n+2)x(n+2) row-major matrix of costs: node 0 = start, nodes 1..n = items, node n+1 = end.
 // A tour visits items 0..n-1 (matrix node = item+1) in some order, starting at 0 and finishing at n+1.
 struct TspResult {
@@ -67,7 +64,6 @@ TspResult tspBruteForce(const std::vector<int>& D, int n);               // n <=
 // cost matrix between cells (Dijkstra from each cell); unreachable pairs get a huge cost
 std::vector<int> buildDistMatrix(const Store& s, const std::vector<int>& cells);
 
-// ------------------------------------------------------------------ 4. whole pipeline
 struct PlanRequest {
     int budget = 0;
     Prefs prefs;
@@ -123,7 +119,6 @@ PlanResult makePlan(const Store& s, const PlanRequest& req);
 bool parsePlanRequest(const Json& j, PlanRequest& out, std::string& err);
 std::string planToJson(const Store& s, const PlanResult& r);
 
-// ------------------------------------------------------------------ challenge mode
 struct EvalResult {
     bool valid = false;
     std::string reason;

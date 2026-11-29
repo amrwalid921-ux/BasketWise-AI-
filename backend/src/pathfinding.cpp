@@ -3,7 +3,7 @@
 
 namespace bw {
 
-// ============================================================ binary heap
+// Min heap
 void MinHeap::push(const HeapItem& it) {
     a_.push_back(it);
     size_t i = a_.size() - 1;
@@ -53,7 +53,7 @@ int pathCost(const Store& s, const std::vector<int>& path) {
     return c;
 }
 
-// ============================================================ BFS
+// BFS
 PathResult bfsPath(const Store& s, int from, int to) {
     Stopwatch sw;
     PathResult r;
@@ -85,7 +85,7 @@ PathResult bfsPath(const Store& s, int from, int to) {
     return r;
 }
 
-// ============================================================ Dijkstra
+// Dijkstra
 static PathResult dijkstraCore(const Store& s, int from, int to, std::vector<int>* distOut) {
     Stopwatch sw;
     PathResult r;
@@ -101,7 +101,7 @@ static PathResult dijkstraCore(const Store& s, int from, int to, std::vector<int
     while (!heap.empty()) {
         HeapItem it = heap.pop();
         int cur = it.node;
-        if (done[cur]) continue;           // stale heap entry (lazy deletion)
+        if (done[cur]) continue;           // old entry, we already finished this cell
         done[cur] = 1;
         if (distOut == nullptr) r.explored.push_back(cur);
         if (cur == to) { found = true; break; }
@@ -132,14 +132,14 @@ PathResult dijkstraPath(const Store& s, int from, int to) { return dijkstraCore(
 
 void dijkstraAll(const Store& s, int from, std::vector<int>& dist) { dijkstraCore(s, from, -1, &dist); }
 
-// ============================================================ A*
+// A*
 PathResult astarPath(const Store& s, int from, int to) {
     Stopwatch sw;
     PathResult r;
     int N = s.W * s.H;
     const int INF = 1 << 29;
     int tx = to % s.W, ty = to / s.W;
-    auto h = [&](int c) {                  // Manhattan distance (min cell cost is 1 => admissible + consistent)
+    auto h = [&](int c) {                  // Manhattan distance (cheapest cell costs 1, so it never over-estimates)
         int dx = c % s.W - tx, dy = c / s.W - ty;
         return (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
     };
@@ -148,7 +148,7 @@ PathResult astarPath(const Store& s, int from, int to) {
     MinHeap heap;
     long long seq = 0;
     g[from] = 0; parent[from] = -1;
-    heap.push({h(from), h(from), seq++, from});   // keys: f, h (prefer closer to goal on ties), insertion order
+    heap.push({h(from), h(from), seq++, from});   // keys: f, h (closer to goal wins a tie), insertion order
     bool found = false;
     while (!heap.empty()) {
         HeapItem it = heap.pop();
