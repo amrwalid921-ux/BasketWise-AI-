@@ -21,6 +21,29 @@ static bool hasString(const std::vector<std::string>& v, const std::string& x) {
     return false;
 }
 
+// Builds the human-readable "why this product" text shown in the UI.
+static std::string explainScore(const Store& s, const Prefs& p, const Product& pr, const ScoredProduct& sp, int catW) {
+    std::string why;
+    auto add = [&why](const std::string& t) { if (!why.empty()) why += ", "; why += t; };
+    int ci = s.categoryIndex(pr.category);
+    std::string cname = ci >= 0 ? s.categories[ci].en : pr.category;
+    if (sp.excluded) add("Avoided category (" + cname + ")");
+    else if (catW >= 2) add("Loved category (" + cname + ")");
+    else if (catW == 1) add("Liked category (" + cname + ")");
+    else if (catW < 0) add("Disliked category (" + cname + ")");
+    std::string likedList;
+    for (size_t t = 0; t < pr.tags.size(); t++) if (hasString(p.likedTags, pr.tags[t])) { if (!likedList.empty()) likedList += "/"; likedList += pr.tags[t]; }
+    if (!likedList.empty()) add("matches " + likedList);
+    std::string dislikedList;
+    for (size_t t = 0; t < pr.tags.size(); t++) if (hasString(p.dislikedTags, pr.tags[t])) { if (!dislikedList.empty()) dislikedList += "/"; dislikedList += pr.tags[t]; }
+    if (!dislikedList.empty()) add("disliked " + dislikedList);
+    if (pr.rating >= 4.5) add("top rated");
+    if (pr.popularity >= 85) add("very popular");
+    if (pr.discount > 0) add(std::to_string(pr.discount) + "% off");
+    if (sp.value >= 0.75) add("great value");
+    return why.empty() ? "Balanced pick" : why;
+}
+
 std::vector<ScoredProduct> scoreProducts(const Store& s, const Prefs& p, const Weights& w) {
     size_t n = s.products.size();
     std::vector<double> raw(n);
@@ -54,25 +77,7 @@ std::vector<ScoredProduct> scoreProducts(const Store& s, const Prefs& p, const W
         sp.score = 100.0 * (w.pref * sp.pref + w.value * sp.value + w.popularity * sp.popularity + w.discount * sp.discount) / sw;
         sp.excluded = p.avoids(pr.category);
 
-        std::string why;
-        auto add = [&why](const std::string& t) { if (!why.empty()) why += ", "; why += t; };
-        int ci = s.categoryIndex(pr.category);
-        std::string cname = ci >= 0 ? s.categories[ci].en : pr.category;
-        if (sp.excluded) add("Avoided category (" + cname + ")");
-        else if (catW >= 2) add("Loved category (" + cname + ")");
-        else if (catW == 1) add("Liked category (" + cname + ")");
-        else if (catW < 0) add("Disliked category (" + cname + ")");
-        std::string likedList;
-        for (size_t t = 0; t < pr.tags.size(); t++) if (hasString(p.likedTags, pr.tags[t])) { if (!likedList.empty()) likedList += "/"; likedList += pr.tags[t]; }
-        if (!likedList.empty()) add("matches " + likedList);
-        std::string dislikedList;
-        for (size_t t = 0; t < pr.tags.size(); t++) if (hasString(p.dislikedTags, pr.tags[t])) { if (!dislikedList.empty()) dislikedList += "/"; dislikedList += pr.tags[t]; }
-        if (!dislikedList.empty()) add("disliked " + dislikedList);
-        if (pr.rating >= 4.5) add("top rated");
-        if (pr.popularity >= 85) add("very popular");
-        if (pr.discount > 0) add(std::to_string(pr.discount) + "% off");
-        if (sp.value >= 0.75) add("great value");
-        sp.reason = why.empty() ? "Balanced pick" : why;
+        sp.reason = explainScore(s, p, pr, sp, catW);
     }
     return out;
 }
@@ -317,61 +322,88 @@ std::vector<int> buildDistMatrix(const Store& s, const std::vector<int>& cells) 
 // Building the full plan
 static int cellOf(const Store& s, int x, int y) { return y * s.W + x; }
 
+static bool containsId(const std::vector<int>& v, int id) {
+    for (size_t i = 0; i < v.size(); i++) if (v[i] == id) return true;
+    return false;
+}
+
+// Must-have ids that exist in the store, without duplicates.
+static std::vector<int> validMustHave(const Store& s, const Prefs& prefs) {
+    std::vector<int> must;
+    for (size_t i = 0; i < prefs.mustHave.size(); i++) {
+        int id = prefs.mustHave[i];
+        if (s.byId(id) && !containsId(must, id)) must.push_back(id);
+    }
+    return must;
+}
+
+static int totalPrice(const Store& s, const std::vector<int>& ids) {
+    int sum = 0;
+    for (size_t i = 0; i < ids.size(); i++) sum += s.byId(ids[i])->price;
+    return sum;
+}
+
+// Must-haves we can afford. If they do not all fit, keep the best score per price
+// and report the rest as missing.
+static std::vector<int> affordableMust(const Store& s, const std::vector<ScoredProduct>& sc,
+                                       const std::vector<int>& must, int budget, Basket& b) {
+    if (totalPrice(s, must) <= budget) return must;
+
+    std::vector<int> idx(must.size());
+    for (size_t i = 0; i < idx.size(); i++) idx[i] = (int)i;
+    auto better = [&](int a, int c) {
+        const Product* pa = s.byId(must[a]); const Product* pc = s.byId(must[c]);
+        double ra = sc[s.indexOf(pa->id)].score / pa->price, rc = sc[s.indexOf(pc->id)].score / pc->price;
+        if (ra != rc) return ra > rc;
+        return a < c;
+    };
+    SortStats st;
+    makeSorter(better, st).merge(idx);
+
+    int left = budget;
+    std::vector<char> taken(must.size(), 0);
+    for (size_t k = 0; k < idx.size(); k++) {
+        int price = s.byId(must[idx[k]])->price;
+        if (price <= left) { left -= price; taken[idx[k]] = 1; }
+    }
+    std::vector<int> forced;
+    for (size_t i = 0; i < must.size(); i++) {
+        if (taken[i]) forced.push_back(must[i]);
+        else b.missingMust.push_back(must[i]);
+    }
+    b.feasible = false;
+    return forced;
+}
+
+static std::vector<int> sortedById(const std::vector<int>& ids) {
+    std::vector<int> order(ids.size());
+    for (size_t i = 0; i < order.size(); i++) order[i] = (int)i;
+    SortStats st;
+    makeSorter([&ids](int a, int c) { return ids[a] < ids[c]; }, st).merge(order);
+    std::vector<int> out;
+    for (size_t i = 0; i < order.size(); i++) out.push_back(ids[order[i]]);
+    return out;
+}
+
 Basket selectBasket(const Store& s, const std::vector<ScoredProduct>& sc, const PlanRequest& req) {
     Basket b;
     b.algo = req.knapsack == "greedy" ? "greedy" : "dp";
-    // products the user must have (valid and no duplicates)
-    std::vector<int> must;
-    for (size_t i = 0; i < req.prefs.mustHave.size(); i++) {
-        int id = req.prefs.mustHave[i];
-        if (!s.byId(id)) continue;
-        bool dup = false;
-        for (size_t k = 0; k < must.size(); k++) if (must[k] == id) dup = true;
-        if (!dup) must.push_back(id);
-    }
-    b.mustHave = must;
-    int mustCost = 0;
-    for (size_t i = 0; i < must.size(); i++) mustCost += s.byId(must[i])->price;
 
-    std::vector<int> forced;   // must-haves that fit in the budget
-    if (mustCost <= req.budget) forced = must;
-    else {
-        // not everything fits: keep the ones with the best score per price
-        std::vector<int> idx(must.size());
-        for (size_t i = 0; i < idx.size(); i++) idx[i] = (int)i;
-        auto better = [&](int a, int c) {
-            const Product* pa = s.byId(must[a]); const Product* pc = s.byId(must[c]);
-            double ra = sc[s.indexOf(pa->id)].score / pa->price, rc = sc[s.indexOf(pc->id)].score / pc->price;
-            if (ra != rc) return ra > rc;
-            return a < c;
-        };
-        SortStats st;
-        makeSorter(better, st).merge(idx);
-        int left = req.budget;
-        std::vector<char> taken(must.size(), 0);
-        for (size_t k = 0; k < idx.size(); k++) {
-            const Product* p = s.byId(must[idx[k]]);
-            if (p->price <= left) { left -= p->price; taken[idx[k]] = 1; }
-        }
-        for (size_t i = 0; i < must.size(); i++) { if (taken[i]) forced.push_back(must[i]); else b.missingMust.push_back(must[i]); }
-        b.feasible = false;
-    }
-    int forcedCost = 0;
+    // 1) must-have products first
+    std::vector<int> must = validMustHave(s, req.prefs);
+    b.mustHave = must;
+    std::vector<int> forced = affordableMust(s, sc, must, req.budget, b);
+    int forcedCost = totalPrice(s, forced);
     double forcedScore = 0;
-    for (size_t i = 0; i < forced.size(); i++) {
-        forcedCost += s.byId(forced[i])->price;
-        forcedScore += sc[s.indexOf(forced[i])].score;
-    }
+    for (size_t i = 0; i < forced.size(); i++) forcedScore += sc[s.indexOf(forced[i])].score;
     int remaining = req.budget - forcedCost;
 
-    // knapsack candidates
+    // 2) knapsack over the other products: weight = price, value = score
     std::vector<int> candProducts, weights;
     std::vector<long long> values;
     for (size_t i = 0; i < s.products.size(); i++) {
         const Product& p = s.products[i];
-        bool isMust = false;
-        for (size_t k = 0; k < must.size(); k++) if (must[k] == p.id) isMust = true;
-        if (isMust) continue;
+        if (containsId(must, p.id)) continue;
         if (sc[i].excluded || sc[i].score < req.minScore || p.price > remaining) continue;
         candProducts.push_back((int)i);
         weights.push_back(p.price);
@@ -384,18 +416,14 @@ Basket selectBasket(const Store& s, const std::vector<ScoredProduct>& sc, const 
     KnapsackResult gr = knapsackGreedy(weights, values, cap);
     const KnapsackResult& pick = (b.algo == "greedy") ? gr : dp;
 
+    // 3) final basket = must-haves + knapsack picks, sorted by id
     std::vector<int> ids = forced;
     for (size_t i = 0; i < pick.chosen.size(); i++) ids.push_back(s.products[candProducts[pick.chosen[i]]].id);
-    std::vector<int> order(ids.size());
-    for (size_t i = 0; i < order.size(); i++) order[i] = (int)i;
-    SortStats st;
-    makeSorter([&ids](int a, int c) { return ids[a] < ids[c]; }, st).merge(order);
-    for (size_t i = 0; i < order.size(); i++) b.ids.push_back(ids[order[i]]);
+    b.ids = sortedById(ids);
+    b.total = totalPrice(s, b.ids);
+    for (size_t i = 0; i < b.ids.size(); i++) b.scoreSum += sc[s.indexOf(b.ids[i])].score;
 
-    for (size_t i = 0; i < b.ids.size(); i++) {
-        b.total += s.byId(b.ids[i])->price;
-        b.scoreSum += sc[s.indexOf(b.ids[i])].score;
-    }
+    // 4) numbers for the DP vs greedy comparison
     b.timeUs = pick.timeUs;
     b.cells = pick.cells;
     b.greedyScoreSum = forcedScore + gr.value / 100.0;
@@ -469,6 +497,68 @@ PlanResult makePlan(const Store& s, const PlanRequest& req) {
     r.primaryPath = req.path;
     return r;
 }
+
+EvalResult evaluateChoice(const Store& s, const PlanRequest& req, const std::vector<int>& idsIn, const std::string& algo) {
+    EvalResult e;
+    std::vector<ScoredProduct> sc = scoreProducts(s, req.prefs, req.weights);
+    // remove duplicates, keep the player's order
+    std::vector<int> ids;
+    bool unknown = false;
+    for (size_t i = 0; i < idsIn.size(); i++) {
+        if (!s.byId(idsIn[i])) { unknown = true; continue; }
+        bool dup = false;
+        for (size_t k = 0; k < ids.size(); k++) if (ids[k] == idsIn[i]) dup = true;
+        if (!dup) ids.push_back(idsIn[i]);
+    }
+    for (size_t i = 0; i < ids.size(); i++) {
+        e.total += s.byId(ids[i])->price;
+        const ScoredProduct& sp = sc[s.indexOf(ids[i])];
+        bool isMust = false;
+        for (size_t k = 0; k < req.prefs.mustHave.size(); k++) if (req.prefs.mustHave[k] == ids[i]) isMust = true;
+        if (sp.excluded && !isMust) e.avoidedPicked.push_back(ids[i]);
+        else e.scoreSum += sp.score;
+    }
+    e.overBudget = e.total > req.budget;
+    for (size_t k = 0; k < req.prefs.mustHave.size(); k++) {
+        if (!s.byId(req.prefs.mustHave[k])) continue;
+        bool found = false;
+        for (size_t i = 0; i < ids.size(); i++) if (ids[i] == req.prefs.mustHave[k]) found = true;
+        if (!found) e.mustHaveOk = false;
+    }
+    Basket opt = selectBasket(s, sc, req);
+    e.optimalIds = opt.ids; e.optimalTotal = opt.total; e.optimalScoreSum = opt.scoreSum;
+
+    auto cellOfProduct = [&](int id) { const Product* p = s.byId(id); return cellOf(s, p->pickupX, p->pickupY); };
+    std::vector<int> cells;
+    cells.push_back(cellOf(s, s.entranceX, s.entranceY));
+    for (size_t i = 0; i < ids.size(); i++) cells.push_back(cellOfProduct(ids[i]));
+    cells.push_back(cellOf(s, s.checkoutX, s.checkoutY));
+    LegSet user = computeLegs(s, cells, algo);
+    e.userSteps = user.totalSteps; e.userCost = user.totalCost;
+
+    Visit best = planVisit(s, ids, "auto");
+    LegSet bestLegs = computeLegs(s, best.cells, algo);
+    e.bestOrder = best.productIds; e.bestSteps = bestLegs.totalSteps; e.bestCost = bestLegs.totalCost;
+
+    Visit optV = planVisit(s, opt.ids, "auto");
+    LegSet optLegs = computeLegs(s, optV.cells, algo);
+    e.optSteps = optLegs.totalSteps; e.optCost = optLegs.totalCost;
+
+    e.valid = !e.overBudget && e.mustHaveOk && !unknown;
+    if (!e.valid) {
+        e.reason = e.overBudget ? "Over budget" : (!e.mustHaveOk ? "A must-have item is missing" : "Unknown product");
+        e.score = 0; e.stars = 0;
+    }
+    e.basketRatio = e.optimalScoreSum > 0 ? clampD(e.scoreSum / e.optimalScoreSum, 0, 1) : 1.0;
+    e.routeRatio = e.userCost > 0 ? clampD((double)e.bestCost / e.userCost, 0, 1) : 1.0;
+    double total = 0.7 * e.basketRatio + 0.3 * e.routeRatio;
+    if (e.valid) {
+        e.score = (int)std::lround(1000 * total);
+        e.stars = total >= 0.9 ? 3 : (total >= 0.75 ? 2 : (total >= 0.5 ? 1 : 0));
+    }
+    return e;
+}
+
 
 static bool readIntArray(const Json* j, std::vector<int>& out) {
     if (!j) return true;
@@ -614,67 +704,6 @@ std::string planToJson(const Store& s, const PlanResult& r) {
 }
 
 // Checking the player's own basket
-EvalResult evaluateChoice(const Store& s, const PlanRequest& req, const std::vector<int>& idsIn, const std::string& algo) {
-    EvalResult e;
-    std::vector<ScoredProduct> sc = scoreProducts(s, req.prefs, req.weights);
-    // remove duplicates, keep the player's order
-    std::vector<int> ids;
-    bool unknown = false;
-    for (size_t i = 0; i < idsIn.size(); i++) {
-        if (!s.byId(idsIn[i])) { unknown = true; continue; }
-        bool dup = false;
-        for (size_t k = 0; k < ids.size(); k++) if (ids[k] == idsIn[i]) dup = true;
-        if (!dup) ids.push_back(idsIn[i]);
-    }
-    for (size_t i = 0; i < ids.size(); i++) {
-        e.total += s.byId(ids[i])->price;
-        const ScoredProduct& sp = sc[s.indexOf(ids[i])];
-        bool isMust = false;
-        for (size_t k = 0; k < req.prefs.mustHave.size(); k++) if (req.prefs.mustHave[k] == ids[i]) isMust = true;
-        if (sp.excluded && !isMust) e.avoidedPicked.push_back(ids[i]);
-        else e.scoreSum += sp.score;
-    }
-    e.overBudget = e.total > req.budget;
-    for (size_t k = 0; k < req.prefs.mustHave.size(); k++) {
-        if (!s.byId(req.prefs.mustHave[k])) continue;
-        bool found = false;
-        for (size_t i = 0; i < ids.size(); i++) if (ids[i] == req.prefs.mustHave[k]) found = true;
-        if (!found) e.mustHaveOk = false;
-    }
-    Basket opt = selectBasket(s, sc, req);
-    e.optimalIds = opt.ids; e.optimalTotal = opt.total; e.optimalScoreSum = opt.scoreSum;
-
-    auto cellOfProduct = [&](int id) { const Product* p = s.byId(id); return cellOf(s, p->pickupX, p->pickupY); };
-    std::vector<int> cells;
-    cells.push_back(cellOf(s, s.entranceX, s.entranceY));
-    for (size_t i = 0; i < ids.size(); i++) cells.push_back(cellOfProduct(ids[i]));
-    cells.push_back(cellOf(s, s.checkoutX, s.checkoutY));
-    LegSet user = computeLegs(s, cells, algo);
-    e.userSteps = user.totalSteps; e.userCost = user.totalCost;
-
-    Visit best = planVisit(s, ids, "auto");
-    LegSet bestLegs = computeLegs(s, best.cells, algo);
-    e.bestOrder = best.productIds; e.bestSteps = bestLegs.totalSteps; e.bestCost = bestLegs.totalCost;
-
-    Visit optV = planVisit(s, opt.ids, "auto");
-    LegSet optLegs = computeLegs(s, optV.cells, algo);
-    e.optSteps = optLegs.totalSteps; e.optCost = optLegs.totalCost;
-
-    e.valid = !e.overBudget && e.mustHaveOk && !unknown;
-    if (!e.valid) {
-        e.reason = e.overBudget ? "Over budget" : (!e.mustHaveOk ? "A must-have item is missing" : "Unknown product");
-        e.score = 0; e.stars = 0;
-    }
-    e.basketRatio = e.optimalScoreSum > 0 ? clampD(e.scoreSum / e.optimalScoreSum, 0, 1) : 1.0;
-    e.routeRatio = e.userCost > 0 ? clampD((double)e.bestCost / e.userCost, 0, 1) : 1.0;
-    double total = 0.7 * e.basketRatio + 0.3 * e.routeRatio;
-    if (e.valid) {
-        e.score = (int)std::lround(1000 * total);
-        e.stars = total >= 0.9 ? 3 : (total >= 0.75 ? 2 : (total >= 0.5 ? 1 : 0));
-    }
-    return e;
-}
-
 std::string evalToJson(const EvalResult& e) {
     JsonWriter w;
     w.beginObject();
